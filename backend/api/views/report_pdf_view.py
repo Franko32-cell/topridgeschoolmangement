@@ -38,22 +38,23 @@ from apps.results.models import Result, Report
 # ---------------------------------------------------------------------------
 # Brand colours
 # ---------------------------------------------------------------------------
-GREEN    = colors.HexColor("#16a34a")
-DGREEN   = colors.HexColor("#15803d")
-LGREEN   = colors.HexColor("#dcfce7")
-DGRAY    = colors.HexColor("#374151")
-LGRAY    = colors.HexColor("#9ca3af")
-WHITE    = colors.white
-RED      = colors.HexColor("#dc2626")
-BLACK    = colors.HexColor("#111827")
-OFFWHITE = colors.HexColor("#f9fafb")
-BORDER   = colors.HexColor("#d1d5db")
-ROW_ALT  = colors.HexColor("#f0fdf4")
-GOLD     = colors.HexColor("#ca8a04")
+GREEN     = colors.HexColor("#16a34a")
+DGREEN    = colors.HexColor("#15803d")
+LGREEN    = colors.HexColor("#dcfce7")
+SOFTGREEN = colors.HexColor("#ecfdf5")
+DGRAY     = colors.HexColor("#374151")
+LGRAY     = colors.HexColor("#9ca3af")
+WHITE     = colors.white
+RED       = colors.HexColor("#dc2626")
+BLACK     = colors.HexColor("#111827")
+OFFWHITE  = colors.HexColor("#f9fafb")
+BORDER    = colors.HexColor("#d1d5db")
+ROW_ALT   = colors.HexColor("#f0fdf4")
+GOLD      = colors.HexColor("#ca8a04")
+LABEL_BG  = colors.HexColor("#eef7f0")
 
 TERM_LABELS = {"term1": "Term 1", "term2": "Term 2", "term3": "Term 3"}
 
-# ✅ UPDATED: point to the new uploaded logo
 LOGO_PATH = os.path.join(settings.BASE_DIR, "static", "images", "logo1.jpg")
 
 # A4 with 15mm margins
@@ -198,6 +199,22 @@ def grade_color(grade):
 
 
 # ---------------------------------------------------------------------------
+# Page decoration (footer with page number + generated timestamp)
+# ---------------------------------------------------------------------------
+
+def _footer(canvas, doc):
+    canvas.saveState()
+    canvas.setStrokeColor(LGRAY)
+    canvas.setLineWidth(0.4)
+    canvas.line(15 * mm, 14 * mm, A4[0] - 15 * mm, 14 * mm)
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColor(LGRAY)
+    canvas.drawString(15 * mm, 10 * mm, f"Generated on {timezone.now().strftime('%d %b %Y, %H:%M')}")
+    canvas.drawRightString(A4[0] - 15 * mm, 10 * mm, f"Page {doc.page}")
+    canvas.restoreState()
+
+
+# ---------------------------------------------------------------------------
 # PDF View
 # ---------------------------------------------------------------------------
 
@@ -286,7 +303,8 @@ class StudentReportPDFView(APIView):
         resumption_date = report_obj.resumption_date.strftime("%-d %B, %Y").upper() if report_obj.resumption_date else "—"
 
         # ── Overall grade ─────────────────────────────────────────────────────
-        overall_grade, _ = grade_fn(average_score)
+        overall_grade, overall_remark = grade_fn(average_score)
+        overall_tc, overall_bc = grade_color(overall_grade)
 
         # ── Build PDF ─────────────────────────────────────────────────────────
         buffer = BytesIO()
@@ -296,7 +314,7 @@ class StudentReportPDFView(APIView):
             leftMargin=15 * mm,
             rightMargin=15 * mm,
             topMargin=12 * mm,
-            bottomMargin=12 * mm,
+            bottomMargin=18 * mm,
         )
         elements = []
 
@@ -307,14 +325,12 @@ class StudentReportPDFView(APIView):
         photo_cell = photo if photo else para("", 9)
 
         school_block = [
-            para("TOP RIDGE SCHOOL",      16, bold=True, color=DGREEN,  align=TA_CENTER),
+            para("TOP RIDGE SCHOOL",      17, bold=True, color=DGREEN,  align=TA_CENTER),
             para("CENTRE OF DISTINCTION",  9, bold=True, color=GREEN,   align=TA_CENTER),
-            Spacer(1, 1 * mm),
+            Spacer(1, 1.5 * mm),
             para("P.O BOX OD 292, Odorkor-Accra", 8, color=DGRAY,      align=TA_CENTER),
             para("Location: Sanat-Maria Off the Kwashieman Motor way Highway. TEL: 027-1591-079",
                  7, color=LGRAY, align=TA_CENTER),
-            Spacer(1, 2 * mm),
-            para("STUDENTS TERMINAL REPORT", 11, bold=True, color=BLACK, align=TA_CENTER),
         ]
 
         header = Table(
@@ -326,59 +342,73 @@ class StudentReportPDFView(APIView):
             ("ALIGN",         (2, 0), (2,  0),  "RIGHT"),
             ("TOPPADDING",    (0, 0), (-1, -1), 4),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("LINEBELOW",     (0, 0), (-1, -1), 1.5, DGREEN),
         ]))
         elements.append(header)
+        elements.append(Spacer(1, 2 * mm))
+
+        # Banner strip with the report title — replaces the plain paragraph
+        title_tbl = Table(
+            [[para("STUDENTS TERMINAL REPORT", 11, bold=True, color=WHITE, align=TA_CENTER)]],
+            colWidths=[PAGE_W],
+        )
+        title_tbl.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, -1), DGREEN),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(title_tbl)
         elements.append(Spacer(1, 4 * mm))
 
         # ── STUDENT INFO BLOCK ────────────────────────────────────────────────
         class_name   = school_class.name if school_class else "—"
         term_label   = TERM_LABELS.get(term, term)
-        overall_tc, overall_bc = grade_color(overall_grade)
 
         info_rows = [
             [
-                para("Name :", 8, bold=True, color=DGREEN),
+                para("NAME", 8, bold=True, color=DGREEN),
                 para(student.full_name.upper(), 9, bold=True, color=BLACK),
-                para("Number on roll", 8, bold=True, color=DGREEN),
-                para(str(number_on_roll), 8, color=BLACK),
+                para("NUMBER ON ROLL", 8, bold=True, color=DGREEN),
+                para(str(number_on_roll), 9, bold=True, color=BLACK),
             ],
             [
-                para("Basic :", 8, bold=True, color=DGREEN),
-                para(class_name, 8, color=BLACK),
-                para("Total Score :", 8, bold=True, color=DGREEN),
-                para(f"{total_score:.2f}", 8, bold=True, color=BLACK),
+                para("CLASS", 8, bold=True, color=DGREEN),
+                para(class_name, 9, color=BLACK),
+                para("TERM", 8, bold=True, color=DGREEN),
+                para(term_label.upper(), 9, bold=True, color=BLACK),
             ],
             [
-                para("Average Score", 8, bold=True, color=RED),
-                para(f"{average_score:.2f}", 8, bold=True, color=RED),
-                para("TOTAL:", 8, bold=True, color=BLACK),
-                para(f"{total_score:.2f}    School Re-opens On: {resumption_date}", 8, color=BLACK),
+                para("TOTAL SCORE", 8, bold=True, color=DGREEN),
+                para(f"{total_score:.2f}", 9, bold=True, color=BLACK),
+                para("AVERAGE SCORE", 8, bold=True, color=DGREEN),
+                para(f"{average_score:.2f}", 9, bold=True, color=RED),
             ],
             [
-                para("School Vacates On:", 8, bold=True, color=BLACK),
-                para(vacation_date, 8, color=BLACK),
-                para("Term :", 8, bold=True, color=DGREEN),
-                para(term_label.upper(), 8, bold=True, color=BLACK),
+                para("SCHOOL VACATES ON", 8, bold=True, color=DGREEN),
+                para(vacation_date, 9, color=BLACK),
+                para("SCHOOL RE-OPENS ON", 8, bold=True, color=DGREEN),
+                para(resumption_date, 9, color=BLACK),
             ],
         ]
 
-        info_tbl = Table(info_rows, colWidths=[
-            32 * mm, PAGE_W / 2 - 32 * mm,
-            32 * mm, PAGE_W / 2 - 32 * mm,
-        ])
+        label_w = 34 * mm
+        value_w = PAGE_W / 2 - label_w
+        info_tbl = Table(info_rows, colWidths=[label_w, value_w, label_w, value_w])
         info_tbl.setStyle(TableStyle([
-            ("TOPPADDING",    (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING",   (0, 0), (-1, -1), 4),
-            ("LINEBELOW",     (0, 0), (-1, -1), 0.3, colors.HexColor("#e5e7eb")),
-            ("LINEBELOW",     (0, -1), (-1, -1), 1, DGREEN),
+            ("BACKGROUND",    (0, 0), (0, -1),  LABEL_BG),
+            ("BACKGROUND",    (2, 0), (2, -1),  LABEL_BG),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 5),
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("LINEBELOW",     (0, 0), (-1, -2), 0.4, colors.HexColor("#e5e7eb")),
+            ("BOX",           (0, 0), (-1, -1), 0.8, DGREEN),
+            ("LINEAFTER",     (1, 0), (1, -1),  0.4, colors.HexColor("#e5e7eb")),
         ]))
         elements.append(info_tbl)
-        elements.append(Spacer(1, 4 * mm))
+        elements.append(Spacer(1, 5 * mm))
 
         # ── SUBJECT TABLE ─────────────────────────────────────────────────────
-        col_subject  = 52 * mm
+        col_subject  = 50 * mm
         col_ca       = 18 * mm
         col_reopen   = 22 * mm
         col_exams    = 20 * mm
@@ -389,9 +419,9 @@ class StudentReportPDFView(APIView):
 
         header_row = [
             para("SUBJECT",                     7, bold=True, color=WHITE, align=TA_CENTER),
-            para("CLASS\nSC.\n(40%)",           7, bold=True, color=WHITE, align=TA_CENTER),
-            para("READING\nAND REOPEN\n.(20%)", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("EXAMS\nSCORE\n(40%)",         7, bold=True, color=WHITE, align=TA_CENTER),
+            para("CLASS SC.\n(40%)",            7, bold=True, color=WHITE, align=TA_CENTER),
+            para("READING &\nREOPEN (20%)",     7, bold=True, color=WHITE, align=TA_CENTER),
+            para("EXAMS\nSCORE (40%)",          7, bold=True, color=WHITE, align=TA_CENTER),
             para("TOTAL\n(100%)",               7, bold=True, color=WHITE, align=TA_CENTER),
             para("GRADE",                       7, bold=True, color=WHITE, align=TA_CENTER),
         ]
@@ -422,9 +452,6 @@ class StudentReportPDFView(APIView):
             row.append(para(s["remark"].upper(), 8, bold=True, color=gc_text, align=TA_CENTER))
             rows.append(row)
 
-        # Empty spacer row
-        rows.append([para("", 6)] * len(col_widths))
-
         subj_tbl = Table(rows, colWidths=col_widths, repeatRows=1)
 
         tbl_style = [
@@ -433,14 +460,14 @@ class StudentReportPDFView(APIView):
             ("TEXTCOLOR",     (0, 0), (-1, 0),  WHITE),
             ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
             ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING",    (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
             ("LEFTPADDING",   (0, 0), (-1, -1), 3),
             ("RIGHTPADDING",  (0, 0), (-1, -1), 3),
             # Subject column left-align
             ("ALIGN",         (0, 1), (0, -1),  "LEFT"),
             # Alternating rows
-            ("ROWBACKGROUNDS", (0, 1), (-1, -2), [WHITE, ROW_ALT]),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, ROW_ALT]),
             # Grid
             ("GRID",          (0, 0), (-1, -1), 0.4, colors.HexColor("#d1d5db")),
             ("LINEBELOW",     (0, 0), (-1, 0),  1.0, DGREEN),
@@ -451,43 +478,62 @@ class StudentReportPDFView(APIView):
         for i, s in enumerate(subjects_data, start=1):
             _, gc_bg = grade_color(s["grade"])
             grade_col = 5
-            subj_tbl.setStyle(TableStyle([("BACKGROUND", (grade_col, i), (grade_col, i), gc_bg)]))
+            tbl_style.append(("BACKGROUND", (grade_col, i), (grade_col, i), gc_bg))
 
         subj_tbl.setStyle(TableStyle(tbl_style))
         elements.append(subj_tbl)
         elements.append(Spacer(1, 4 * mm))
 
+        # ── OVERALL SUMMARY STRIP (average + overall grade badge) ───────────
+        summary_cells = [
+            para("OVERALL AVERAGE", 8, bold=True, color=DGRAY),
+            para(f"{average_score:.2f}", 11, bold=True, color=DGREEN, align=TA_CENTER),
+            para("OVERALL GRADE", 8, bold=True, color=DGRAY),
+            para(overall_grade, 11, bold=True, color=overall_tc, align=TA_CENTER),
+            para(overall_remark.upper(), 9, bold=True, color=overall_tc, align=TA_CENTER),
+        ]
+        if show_position:
+            summary_cells += [
+                para("POSITION IN CLASS", 8, bold=True, color=DGRAY),
+                para(f"{ordinal(position)} / {number_on_roll}", 10, bold=True, color=DGREEN, align=TA_CENTER),
+            ]
+        n_cells = len(summary_cells)
+        summary_tbl = Table([summary_cells], colWidths=[PAGE_W / n_cells] * n_cells)
+        base_style = [
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
+            ("TOPPADDING",    (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("BACKGROUND",    (0, 0), (-1, -1), SOFTGREEN),
+            ("BOX",           (0, 0), (-1, -1), 0.8, DGREEN),
+            ("LINEAFTER",     (0, 0), (-2, 0),  0.4, colors.HexColor("#bbf7d0")),
+        ]
+        # Give the overall-grade badge cell its own colour
+        base_style.append(("BACKGROUND", (3, 0), (3, 0), overall_bc))
+        base_style.append(("BACKGROUND", (4, 0), (4, 0), overall_bc))
+        summary_tbl.setStyle(TableStyle(base_style))
+        elements.append(summary_tbl)
+        elements.append(Spacer(1, 5 * mm))
+
         # ── ATTENDANCE + REMARKS ──────────────────────────────────────────────
-        att_text = f"{att_present}   OUT OF:   {att_total}"
+        att_text = f"{att_present}   OUT OF   {att_total}"
 
         remarks_rows = [
             [
-                para("TOTAL ATTENDANCE :", 8, bold=True, color=BLACK),
-                para(att_text, 8, bold=True, color=DGREEN),
-                para("PROMOTED TO :", 8, bold=True, color=BLACK),
-                para(report_obj.promoted_to or "", 8, color=BLACK),
+                para("TOTAL ATTENDANCE", 8, bold=True, color=DGREEN),
+                para(att_text, 9, bold=True, color=BLACK),
+                para("PROMOTED TO", 8, bold=True, color=DGREEN),
+                para(report_obj.promoted_to or "—", 9, bold=True, color=BLACK),
             ],
             [
-                para("CLASS TEACHER\nREMARKS:", 8, bold=True, color=BLACK),
-                para(report_obj.teacher_remark.upper() if report_obj.teacher_remark else "", 8, bold=True, color=BLACK),
-                para("", 8),
-                para("", 8),
+                para("ATTITUDE", 8, bold=True, color=DGREEN),
+                para(report_obj.attitude.upper() if report_obj.attitude else "—", 9, color=BLACK),
+                para("CONDUCT", 8, bold=True, color=DGREEN),
+                para(report_obj.conduct.upper() if report_obj.conduct else "—", 9, color=BLACK),
             ],
             [
-                para("ATTITUDE :", 8, bold=True, color=BLACK),
-                para(report_obj.attitude.upper() if report_obj.attitude else "", 8, color=BLACK),
-                para("", 8),
-                para("", 8),
-            ],
-            [
-                para("CONDUCT:", 8, bold=True, color=BLACK),
-                para(report_obj.conduct.upper() if report_obj.conduct else "", 8, color=BLACK),
-                para("TEACHER'S SIGNATURE", 8, bold=True, color=BLACK),
-                para("", 8),
-            ],
-            [
-                para("INTEREST:", 8, bold=True, color=BLACK),
-                para(report_obj.interest.upper() if report_obj.interest else "", 8, color=BLACK),
+                para("INTEREST", 8, bold=True, color=DGREEN),
+                para(report_obj.interest.upper() if report_obj.interest else "—", 9, color=BLACK),
                 para("", 8),
                 para("", 8),
             ],
@@ -498,52 +544,79 @@ class StudentReportPDFView(APIView):
             36 * mm, PAGE_W / 2 - 36 * mm,
         ])
         remarks_tbl.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (0, -1),  LABEL_BG),
+            ("BACKGROUND",    (2, 0), (2, -1),  LABEL_BG),
             ("TOPPADDING",    (0, 0), (-1, -1), 4),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("LEFTPADDING",   (0, 0), (-1, -1), 4),
-            ("LINEBELOW",     (0, 0), (-1, -2), 0.3, colors.HexColor("#e5e7eb")),
-            ("BOX",           (0, 0), (-1, -1), 0.6, BORDER),
-            ("BACKGROUND",    (0, 0), (-1, -1), OFFWHITE),
-            # Underline signature area
-            ("LINEBELOW",     (3, 3), (3, 3), 0.8, BLACK),
-            # Underline interest area
-            ("LINEBELOW",     (1, 4), (1, 4), 0.8, BLACK),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 5),
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("LINEBELOW",     (0, 0), (-1, -2), 0.4, colors.HexColor("#e5e7eb")),
+            ("LINEAFTER",     (1, 0), (1, -1),  0.4, colors.HexColor("#e5e7eb")),
+            ("BOX",           (0, 0), (-1, -1), 0.8, DGREEN),
         ]))
         elements.append(remarks_tbl)
+        elements.append(Spacer(1, 3 * mm))
+
+        # Class teacher's remarks — its own full-width block since it can run long
+        ct_remark_tbl = Table(
+            [[
+                para("CLASS TEACHER'S REMARKS", 8, bold=True, color=DGREEN),
+                para(report_obj.teacher_remark.upper() if report_obj.teacher_remark else "—", 9, bold=True, color=BLACK),
+            ]],
+            colWidths=[36 * mm, PAGE_W - 36 * mm],
+        )
+        ct_remark_tbl.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (0, -1),  LABEL_BG),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 5),
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("BOX",           (0, 0), (-1, -1), 0.8, DGREEN),
+        ]))
+        elements.append(ct_remark_tbl)
         elements.append(Spacer(1, 5 * mm))
 
         # ── GRADING KEY ───────────────────────────────────────────────────────
-        elements.append(HRFlowable(width="100%", thickness=0.5, color=DGREEN))
-        elements.append(Spacer(1, 2 * mm))
-        elements.append(para("GRADING", 8, bold=True, color=DGREEN))
-        elements.append(Spacer(1, 1 * mm))
+        elements.append(para("GRADING KEY", 8, bold=True, color=DGREEN, align=TA_CENTER))
+        elements.append(Spacer(1, 1.5 * mm))
 
         if level == "basic_7_9":
             grade_text = (
-                "90 – 100  1  Excellent,  80 – 89  2  V. Good,  70 – 79  3  Good,  "
-                "60 – 69  4  High Average,  55 – 59  5  Average,  50 – 54  6  Low Average,  "
-                "45 – 49  7  Low,  40 – 44  6  Lower,  0 – 39  9  Lowest"
+                "90 – 100 = 1 (Excellent) &nbsp;&nbsp;|&nbsp;&nbsp; 80 – 89 = 2 (V. Good) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "70 – 79 = 3 (Good) &nbsp;&nbsp;|&nbsp;&nbsp; 60 – 69 = 4 (High Average) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "55 – 59 = 5 (Average)<br/>"
+                "50 – 54 = 6 (Low Average) &nbsp;&nbsp;|&nbsp;&nbsp; 45 – 49 = 7 (Low) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "40 – 44 = 6 (Lower) &nbsp;&nbsp;|&nbsp;&nbsp; 0 – 39 = 9 (Lowest)"
             )
         else:
             grade_text = (
-                "90 – 100  A  Excellent,  80 – 89  B1  V. Good,  70 – 79  B2  Good,  "
-                "60 – 69  C1  High Average,  55 – 59  C2  Average,  50 – 54  D1  Low Average,  "
-                "45 – 49  D2  Low,  40 – 44  E1  Lower,  0 – 39  E2  Lowest"
+                "90 – 100 = A (Excellent) &nbsp;&nbsp;|&nbsp;&nbsp; 80 – 89 = B1 (V. Good) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "70 – 79 = B2 (Good) &nbsp;&nbsp;|&nbsp;&nbsp; 60 – 69 = C1 (High Average) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "55 – 59 = C2 (Average)<br/>"
+                "50 – 54 = D1 (Low Average) &nbsp;&nbsp;|&nbsp;&nbsp; 45 – 49 = D2 (Low) &nbsp;&nbsp;|&nbsp;&nbsp; "
+                "40 – 44 = E1 (Lower) &nbsp;&nbsp;|&nbsp;&nbsp; 0 – 39 = E2 (Lowest)"
             )
 
-        elements.append(para(grade_text, 7, color=RED, align=TA_CENTER))
+        grading_tbl = Table([[para(grade_text, 7, color=DGRAY, align=TA_CENTER)]], colWidths=[PAGE_W])
+        grading_tbl.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, -1), OFFWHITE),
+            ("BOX",           (0, 0), (-1, -1), 0.6, BORDER),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(grading_tbl)
         elements.append(Spacer(1, 3 * mm))
 
-        # ── Footer ────────────────────────────────────────────────────────────
-        elements.append(HRFlowable(width="100%", thickness=0.3, color=LGRAY))
-        elements.append(Spacer(1, 1 * mm))
+        # ── Footer note ───────────────────────────────────────────────────────
         elements.append(para(
             "This is an official report card of Top Ridge School — Centre of Distinction.",
             7, color=LGRAY, align=TA_CENTER,
         ))
 
         # ── Build ─────────────────────────────────────────────────────────────
-        pdf.build(elements)
+        pdf.build(elements, onFirstPage=_footer, onLaterPages=_footer)
         pdf_data = buffer.getvalue()
         buffer.close()
 
