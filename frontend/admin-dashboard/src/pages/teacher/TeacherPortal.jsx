@@ -109,8 +109,8 @@ const calcReopenScore = (breakdown) => {
 const calcCAonly = (breakdown) => {
   const hw = ["hw1","hw2","hw3","hw4"].reduce((s,k) => s + (parseFloat(breakdown[k]) || 0), 0);
   const cw = ["cw1","cw2","cw3","cw4"].reduce((s,k) => s + (parseFloat(breakdown[k]) || 0), 0);
-  const ct = ["ct1","ct2","ct3","ct4"].reduce((s,k) => s + (parseFloat(breakdown[k]) || 0), 0);
-  return Math.round(((hw + cw + ct) / 110) * 25 * 10) / 10;
+  const ct = ["ct1","ct2","ct3"].reduce((s,k) => s + (parseFloat(breakdown[k]) || 0), 0);
+  return Math.round(((hw + cw + ct) / 100) * 25 * 10) / 10;
 };
 
 const calcMGTScore  = (breakdown) => Math.round(Math.min(15, parseFloat(breakdown.mgt_raw) || 0) * 10) / 10;
@@ -442,7 +442,7 @@ function CAModal({ studentName, initial, onApply, onClose }) {
   const [vals, setVals] = useState({
     hw1: initial?.hw1??"", hw2: initial?.hw2??"", hw3: initial?.hw3??"", hw4: initial?.hw4??"",
     cw1: initial?.cw1??"", cw2: initial?.cw2??"", cw3: initial?.cw3??"", cw4: initial?.cw4??"",
-    ct1: initial?.ct1??"", ct2: initial?.ct2??"", ct3: initial?.ct3??"", ct4: initial?.ct4??"",
+    ct1: initial?.ct1??"", ct2: initial?.ct2??"", ct3: initial?.ct3??"",
     mgt_raw: initial?.mgt_raw ?? "",
   });
   const set = (k, v) => setVals(p => ({ ...p, [k]: v }));
@@ -450,7 +450,7 @@ function CAModal({ studentName, initial, onApply, onClose }) {
 
   const hwTotal  = num("hw1")+num("hw2")+num("hw3")+num("hw4");
   const cwTotal  = num("cw1")+num("cw2")+num("cw3")+num("cw4");
-  const ctTotal  = num("ct1")+num("ct2")+num("ct3")+num("ct4");
+  const ctTotal  = num("ct1")+num("ct2")+num("ct3");
   const caOnly   = calcCAonly(vals);
   const mgtScore = calcMGTScore(vals);
   const combined = calcCAScore(vals);
@@ -490,7 +490,7 @@ function CAModal({ studentName, initial, onApply, onClose }) {
               <span className="tp-preview-max">/ 40</span>
             </div>
             <div style={{marginLeft:"auto",display:"flex",gap:"10px"}}>
-              {[["HW",hwTotal,20],["CW",cwTotal,40],["CT",ctTotal,50]].map(([l,v,m]) => (
+              {[["HW",hwTotal,20],["CW",cwTotal,40],["CT",ctTotal,40]].map(([l,v,m]) => (
                 <div key={l} className="tp-preview-item">
                   <span style={{fontSize:"11px",color:"#64748b",fontFamily:"'DM Mono',monospace"}}>{v.toFixed(1)}/{m}</span>
                   <span className="tp-preview-lbl">{l}</span>
@@ -505,7 +505,7 @@ function CAModal({ studentName, initial, onApply, onClose }) {
                 Continuous Assessment (CA)
                 <span className="tp-pill tp-pill-blue">scaled to /25</span>
               </span>
-              <span>raw total /110</span>
+              <span>raw total /100</span>
             </div>
 
             <div style={{marginBottom:"6px"}}>
@@ -544,10 +544,10 @@ function CAModal({ studentName, initial, onApply, onClose }) {
 
             <div>
               <div style={{fontSize:"10px",color:"#94a3b8",fontWeight:"600",marginBottom:"4px",textTransform:"uppercase",letterSpacing:".5px"}}>
-                Class Test — 10+10+10+20 = /50
+                Class Test — 10+10+20 = /40
               </div>
               <div className="tp-modal-inputs" style={{alignItems:"flex-start"}}>
-                {[["ct1",10],["ct2",10],["ct3",10],["ct4",20]].map(([k,max]) => (
+                {[["ct1",10],["ct2",10],["ct3",20]].map(([k,max]) => (
                   <div className="tp-modal-field" key={k}>
                     <label>CT{k.slice(2)} /{max}</label>
                     <input type="number" min="0" max={max} step="0.5" placeholder="0" value={vals[k]}
@@ -555,12 +555,12 @@ function CAModal({ studentName, initial, onApply, onClose }) {
                   </div>
                 ))}
                 <div style={{display:"flex",alignItems:"center",paddingTop:"18px",color:"#cbd5e1",fontWeight:"700"}}>=</div>
-                {totalField(ctTotal, 50)}
+                {totalField(ctTotal, 40)}
               </div>
             </div>
 
             <div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"4px",padding:"8px 12px",background:"#eff6ff",borderRadius:"8px",border:"1px solid #bfdbfe"}}>
-              <span style={{fontSize:"12px",color:"#64748b"}}>CA raw ({(hwTotal+cwTotal+ctTotal).toFixed(1)}/110) scaled to</span>
+              <span style={{fontSize:"12px",color:"#64748b"}}>CA raw ({(hwTotal+cwTotal+ctTotal).toFixed(1)}/100) scaled to</span>
               <span style={{fontFamily:"'DM Mono',monospace",fontWeight:"700",color:"#1d4ed8",fontSize:"15px"}}>{caOnly.toFixed(1)} / 25</span>
             </div>
           </div>
