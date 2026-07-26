@@ -946,7 +946,7 @@ const TeacherPortal = () => {
   const [summary, setSummary]                   = useState([]);
   const [loadingSummary, setLoadingSummary]     = useState(false);
 
-  // ── Full remarks state matching Reports.jsx ──
+  // ── Full remarks state matching Reports.jsx (+ manual attendance override) ──
   const [remarks, setRemarks] = useState({
     conduct:         "",
     attitude:        "",
@@ -955,6 +955,10 @@ const TeacherPortal = () => {
     promoted_to:     "",
     vacation_date:   "",
     resumption_date: "",
+    manual_attendance:  false,
+    attendance_present: 0,
+    attendance_absent:  0,
+    attendance_late:    0,
   });
   const [savingRemarks, setSavingRemarks] = useState(false);
   const [remarksSaved, setRemarksSaved]   = useState(false);
@@ -1078,6 +1082,10 @@ const TeacherPortal = () => {
         promoted_to:     r.data.promoted_to     || "",
         vacation_date:   r.data.vacation_date   || "",
         resumption_date: r.data.resumption_date || "",
+        manual_attendance:  r.data.manual_attendance  || false,
+        attendance_present: r.data.attendance_present ?? 0,
+        attendance_absent:  r.data.attendance_absent  ?? 0,
+        attendance_late:    r.data.attendance_late    ?? 0,
       });
     } catch { setError("No report found for this student and term."); }
     finally { setLoadingReport(false); }
@@ -1236,6 +1244,10 @@ const TeacherPortal = () => {
         promoted_to:     remarks.promoted_to,
         vacation_date:   remarks.vacation_date   || "",
         resumption_date: remarks.resumption_date || "",
+        manual_attendance:  remarks.manual_attendance,
+        attendance_present: remarks.manual_attendance ? (parseInt(remarks.attendance_present, 10) || 0) : 0,
+        attendance_absent:  remarks.manual_attendance ? (parseInt(remarks.attendance_absent, 10)  || 0) : 0,
+        attendance_late:    remarks.manual_attendance ? (parseInt(remarks.attendance_late, 10)    || 0) : 0,
       });
       setRemarksSaved(true);
       const r = await API.get(`/report/student/${selectedStudent}/?term=${selectedTerm}&year=${selectedYear}`);
@@ -1272,7 +1284,11 @@ const TeacherPortal = () => {
     setStudents([]); setScores({}); setBreakdowns({}); setExistingIds({});
     setAttendance({}); setSummary([]);
     setReport(null); setSelectedStudent(""); setExpandedStudent(null);
-    setRemarks({ conduct: "", attitude: "", interest: "", teacher_remark: "", promoted_to: "", vacation_date: "", resumption_date: "" });
+    setRemarks({
+      conduct: "", attitude: "", interest: "", teacher_remark: "",
+      promoted_to: "", vacation_date: "", resumption_date: "",
+      manual_attendance: false, attendance_present: 0, attendance_absent: 0, attendance_late: 0,
+    });
     setRemarksSaved(false); setError(""); setSuccess("");
     loadedRef.current = { class: "", subject: "", term: "", year: "" };
   };
@@ -1954,23 +1970,82 @@ const TeacherPortal = () => {
 
                     {/* Attendance */}
                     <div className="border border-slate-100 rounded-2xl p-4">
-                      <h3 className="font-semibold text-gray-700 mb-3 text-sm">Attendance</h3>
-                      {(report.attendance_total ?? 0) > 0 ? (
-                        <>
-                          <div className="flex justify-between text-sm mb-2">
-                            <span className="text-gray-500">Days Present</span>
-                            <span className="font-bold text-slate-700">{report.attendance} / {report.attendance_total}</span>
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="font-semibold text-gray-700 text-sm">Attendance</h3>
+                        <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={remarks.manual_attendance}
+                            onChange={e => setRemark("manual_attendance", e.target.checked)}
+                            className="rounded border-slate-300 text-green-600 focus:ring-green-400"
+                          />
+                          Enter manually
+                        </label>
+                      </div>
+
+                      {remarks.manual_attendance ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-3 gap-3">
+                            <div>
+                              <label className="text-xs text-gray-500 block mb-1">Present</label>
+                              <input type="number" min="0" value={remarks.attendance_present}
+                                onChange={e => setRemark("attendance_present", Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                className="w-full border border-slate-200 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-500 block mb-1">Absent</label>
+                              <input type="number" min="0" value={remarks.attendance_absent}
+                                onChange={e => setRemark("attendance_absent", Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                className="w-full border border-slate-200 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-500 block mb-1">Late</label>
+                              <input type="number" min="0" value={remarks.attendance_late}
+                                onChange={e => setRemark("attendance_late", Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                className="w-full border border-slate-200 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                            </div>
                           </div>
-                          <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div className={`h-2 rounded-full transition-all ${
-                              report.attendance_percent >= 80 ? "bg-green-500" :
-                              report.attendance_percent >= 60 ? "bg-yellow-400" : "bg-red-500"
-                            }`} style={{ width: `${report.attendance_percent ?? 0}%` }} />
-                          </div>
-                          <p className="text-xs text-gray-400 mt-1.5 text-right">{report.attendance_percent}% attendance</p>
-                        </>
+                          <p className="text-xs text-gray-400">
+                            Total days = Present + Absent + Late ({
+                              (parseInt(remarks.attendance_present, 10) || 0) +
+                              (parseInt(remarks.attendance_absent, 10) || 0) +
+                              (parseInt(remarks.attendance_late, 10) || 0)
+                            }). Click "Save Remarks" below to apply.
+                          </p>
+                          {(report.attendance_total ?? 0) > 0 && (
+                            <div className="pt-2 border-t border-slate-100">
+                              <div className="flex justify-between text-sm mb-2">
+                                <span className="text-gray-500">Current on record</span>
+                                <span className="font-bold text-slate-700">{report.attendance_present} / {report.attendance_total}</span>
+                              </div>
+                              <div className="w-full bg-gray-200 rounded-full h-2">
+                                <div className={`h-2 rounded-full transition-all ${
+                                  report.attendance_percent >= 80 ? "bg-green-500" :
+                                  report.attendance_percent >= 60 ? "bg-yellow-400" : "bg-red-500"
+                                }`} style={{ width: `${report.attendance_percent ?? 0}%` }} />
+                              </div>
+                              <p className="text-xs text-gray-400 mt-1.5 text-right">{report.attendance_percent}% attendance</p>
+                            </div>
+                          )}
+                        </div>
                       ) : (
-                        <p className="text-gray-400 text-sm">No attendance data recorded.</p>
+                        (report.attendance_total ?? 0) > 0 ? (
+                          <>
+                            <div className="flex justify-between text-sm mb-2">
+                              <span className="text-gray-500">Days Present</span>
+                              <span className="font-bold text-slate-700">{report.attendance_present} / {report.attendance_total}</span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-2">
+                              <div className={`h-2 rounded-full transition-all ${
+                                report.attendance_percent >= 80 ? "bg-green-500" :
+                                report.attendance_percent >= 60 ? "bg-yellow-400" : "bg-red-500"
+                              }`} style={{ width: `${report.attendance_percent ?? 0}%` }} />
+                            </div>
+                            <p className="text-xs text-gray-400 mt-1.5 text-right">{report.attendance_percent}% attendance</p>
+                          </>
+                        ) : (
+                          <p className="text-gray-400 text-sm">No attendance data recorded.</p>
+                        )
                       )}
                     </div>
 
