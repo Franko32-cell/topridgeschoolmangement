@@ -169,8 +169,10 @@ const ForgotPasswordPanel = ({ role, visible, onToggle }) => {
 
           {content.showContact && (
             <div className="flex gap-2 mt-3">
-              {Object.values(CONTACT_LINKS).map(({ href, label, icon }) => (
-                
+
+     
+                 {Object.values(CONTACT_LINKS).map(({ href, label, icon }) => (
+                <a
                   key={href}
                   href={href}
                   className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-amber-300 rounded-lg text-amber-800 hover:bg-amber-100 transition-colors"
@@ -178,6 +180,8 @@ const ForgotPasswordPanel = ({ role, visible, onToggle }) => {
                   {icon} {label}
                 </a>
               ))}
+               
+
             </div>
           )}
         </div>
