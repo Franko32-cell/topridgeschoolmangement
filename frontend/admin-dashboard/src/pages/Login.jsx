@@ -115,6 +115,18 @@ const PendingApprovalBanner = () => (
   </div>
 );
 
+/** Red banner shown when the account has been auto-suspended after repeated failed attempts. */
+const SuspendedBanner = () => (
+  <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-xl">
+    <div className="flex items-center gap-2 text-red-700 font-semibold text-sm mb-1">
+      <FaLock className="flex-shrink-0" /> Account Suspended
+    </div>
+    <p className="text-red-600 text-xs leading-relaxed">
+      Your account has been suspended due to multiple failed login attempts. Please contact your administrator to have it reactivated.
+    </p>
+  </div>
+);
+
 /** Red error banner for failed login attempts. */
 const ErrorBanner = ({ message }) => (
   <div className="mb-4 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">
@@ -158,7 +170,7 @@ const ForgotPasswordPanel = ({ role, visible, onToggle }) => {
           {content.showContact && (
             <div className="flex gap-2 mt-3">
               {Object.values(CONTACT_LINKS).map(({ href, label, icon }) => (
-                <a
+                
                   key={href}
                   href={href}
                   className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-amber-300 rounded-lg text-amber-800 hover:bg-amber-100 transition-colors"
@@ -204,12 +216,13 @@ const BrandingPanel = () => (
 // ─────────────────────────────────────────────
 
 const INITIAL_FORM_STATE = {
-  username:    "",
-  password:    "",
-  error:       "",
-  pending:     false,
-  loading:     false,
-  showForgot:  false,
+  username:     "",
+  password:     "",
+  error:        "",
+  pending:      false,
+  suspended:    false,
+  loading:      false,
+  showForgot:   false,
   showPassword: false,
 };
 
@@ -235,7 +248,13 @@ const Login = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setForm((prev) => ({ ...prev, error: "", pending: false, loading: true }));
+    setForm((prev) => ({
+      ...prev,
+      error:     "",
+      pending:   false,
+      suspended: false,
+      loading:   true,
+    }));
 
     try {
       const user  = await login(form.username, form.password);
@@ -245,6 +264,8 @@ const Login = () => {
       const errData = err.response?.data;
       if (errData?.error === "pending_approval") {
         setField("pending", true);
+      } else if (errData?.error === "account_suspended") {
+        setField("suspended", true);
       } else {
         setField("error", errData?.error || errData?.message || "Invalid credentials. Please try again.");
       }
@@ -275,8 +296,9 @@ const Login = () => {
           <RoleSelector role={role} onChange={handleRoleChange} />
           <RoleHint role={role} />
 
-          {form.pending && <PendingApprovalBanner />}
-          {form.error   && <ErrorBanner message={form.error} />}
+          {form.pending   && <PendingApprovalBanner />}
+          {form.suspended && <SuspendedBanner />}
+          {form.error     && <ErrorBanner message={form.error} />}
 
           <form onSubmit={handleLogin} className="space-y-3">
 

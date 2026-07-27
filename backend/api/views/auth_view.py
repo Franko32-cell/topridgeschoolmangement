@@ -21,6 +21,7 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 STUDENT_ID_PREFIX = "TRS"
+MAX_FAILED_ATTEMPTS = 3
 
 
 # ─────────────────────────────────────────────
@@ -144,13 +145,54 @@ class LoginView(APIView):
             )
 
         username = _resolve_username(identifier)
-        user     = authenticate(request=request, username=username, password=password)
+
+        # Look up the actual user row up front so we can check/enforce
+        # lockout state even when authenticate() fails on bad credentials.
+        try:
+            target_user = User.objects.get(username=username)
+        except User.DoesNotExist:
+            target_user = None
+
+        if target_user and target_user.is_suspended:
+            return Response(
+                {
+                    "error":   "account_suspended",
+                    "message": "Your account has been suspended due to multiple failed login attempts. Please contact your administrator.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        user = authenticate(request=request, username=username, password=password)
 
         if user is None:
             logger.warning(
                 "Failed login attempt for identifier='%s' resolved_username='%s'",
                 identifier, username,
             )
+
+            if target_user:
+                target_user.failed_login_attempts += 1
+
+                if target_user.failed_login_attempts >= MAX_FAILED_ATTEMPTS:
+                    target_user.is_suspended = True
+                    target_user.failed_login_attempts = 0
+                    target_user.save(update_fields=["is_suspended", "failed_login_attempts"])
+
+                    logger.warning(
+                        "User '%s' suspended after %d consecutive failed login attempts.",
+                        target_user.username, MAX_FAILED_ATTEMPTS,
+                    )
+
+                    return Response(
+                        {
+                            "error":   "account_suspended",
+                            "message": "Your account has been suspended due to multiple failed login attempts. Please contact your administrator.",
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                target_user.save(update_fields=["failed_login_attempts"])
+
             return Response(
                 {"error": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -170,6 +212,11 @@ class LoginView(APIView):
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        # Successful login clears any prior failed-attempt count.
+        if user.failed_login_attempts:
+            user.failed_login_attempts = 0
+            user.save(update_fields=["failed_login_attempts"])
 
         update_last_login(None, user)
 
@@ -325,12 +372,14 @@ class AdminApprovalViewSet(viewsets.ViewSet):
     @staticmethod
     def _serialize_user(user: User) -> dict:
         return {
-            "id":          user.id,
-            "username":    user.username,
-            "email":       user.email,
-            "is_approved": user.is_approved,
-            "is_active":   user.is_active,
-            "date_joined": user.date_joined.isoformat(),
+            "id":                    user.id,
+            "username":              user.username,
+            "email":                 user.email,
+            "is_approved":           user.is_approved,
+            "is_active":             user.is_active,
+            "is_suspended":          user.is_suspended,
+            "failed_login_attempts": user.failed_login_attempts,
+            "date_joined":           user.date_joined.isoformat(),
         }
 
     def list(self, request):
@@ -352,6 +401,16 @@ class AdminApprovalViewSet(viewsets.ViewSet):
             .order_by("-date_joined")
         )
         return Response([self._serialize_user(u) for u in admins])
+
+    @action(detail=False, methods=["get"], url_path="suspended")
+    def suspended(self, request):
+        """Return all suspended accounts, across all roles."""
+        suspended_users = (
+            User.objects
+            .filter(is_suspended=True)
+            .order_by("username")
+        )
+        return Response([self._serialize_user(u) for u in suspended_users])
 
     @action(detail=True, methods=["post"], url_path="approve")
     def approve(self, request, pk=None):
@@ -400,6 +459,34 @@ class AdminApprovalViewSet(viewsets.ViewSet):
         logger.info("Admin account '%s' rejected and deleted by '%s'.", username, request.user.username)
 
         return Response({"message": f"{username}'s account has been rejected and removed."})
+
+    @action(detail=True, methods=["post"], url_path="reactivate")
+    def reactivate(self, request, pk=None):
+        """Clear a lockout suspension for any role (admin/teacher/student)."""
+        try:
+            user = User.objects.get(pk=pk)
+        except User.DoesNotExist:
+            return Response(
+                {"error": "User not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not user.is_suspended:
+            return Response(
+                {"error": "This account is not suspended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.is_suspended = False
+        user.failed_login_attempts = 0
+        user.save(update_fields=["is_suspended", "failed_login_attempts"])
+
+        logger.info("Account '%s' reactivated by '%s'.", user.username, request.user.username)
+
+        return Response({
+            "message": f"{user.username}'s account has been reactivated.",
+            "user":    self._serialize_user(user),
+        })
 
     @staticmethod
     def _get_admin_or_404(pk) -> "User | Response":
