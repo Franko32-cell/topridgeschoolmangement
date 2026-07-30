@@ -246,14 +246,22 @@ class StudentReportPDFView(APIView):
         show_position = level == "basic_7_9"
 
         # ── Attendance ────────────────────────────────────────────────────────
-        try:
-            from apps.attendance.models import Attendance
-            att_qs      = Attendance.objects.filter(student=student, term=term, year=year)
-            att_total   = att_qs.count()
-            att_present = att_qs.filter(status="present").count()
-        except Exception:
-            att_total   = report_obj.attendance_total
+        # manual_attendance=True  → use the typed-in counts on Report.
+        # manual_attendance=False → derive live counts from the Attendance model.
+        if report_obj.manual_attendance:
             att_present = report_obj.attendance
+            att_total = report_obj.attendance_total or (
+                att_present + report_obj.attendance_absent + report_obj.attendance_late
+            )
+        else:
+            try:
+                from apps.attendance.models import Attendance
+                att_qs      = Attendance.objects.filter(student=student, term=term, year=year)
+                att_total   = att_qs.count()
+                att_present = att_qs.filter(status="present").count()
+            except Exception:
+                att_total   = report_obj.attendance_total
+                att_present = report_obj.attendance
 
         # ── Number on roll ────────────────────────────────────────────────────
         number_on_roll = (
