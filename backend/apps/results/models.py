@@ -4,8 +4,9 @@ results/models.py
 Design decisions:
 - Result.score is always recomputed on save(); never stored externally.
 - school_class is intentionally NOT on Result; use student__school_class for filtering.
-- Report.attendance / attendance_total are legacy columns retained for manual
-  overrides only; live attendance is derived from the Attendance model in views.
+- Report attendance fields (attendance, attendance_absent, attendance_late,
+  attendance_total) are used ONLY when manual_attendance=True. Otherwise,
+  live attendance is derived from the Attendance model in views.
 - TERM_CHOICES and GRADE_LEVEL_CHOICES are canonical here; import them elsewhere
   rather than redefining strings.
 """
@@ -119,8 +120,14 @@ class Report(models.Model):
     Per-student teacher remarks and term calendar data.
     One row = one student × one term × one year.
 
-    Attendance columns are legacy / manual-override only.
-    Live attendance is read from apps.attendance.Attendance in views.
+    Attendance
+    ──────────
+    manual_attendance = False (default): attendance is derived live from
+        apps.attendance.Attendance in views (day-by-day present/absent/late
+        records). The attendance_* fields below are ignored in this mode.
+    manual_attendance = True: the attendance_* fields below are used as
+        typed-in totals instead, and the Attendance model is ignored for
+        this report.
     """
 
     student = models.ForeignKey(
@@ -133,16 +140,34 @@ class Report(models.Model):
         validators=[MinValueValidator(2000), MaxValueValidator(2100)],
     )
 
-    # Legacy attendance — kept for backward compatibility; not used by the API view.
+    # Attendance — used only when manual_attendance=True; otherwise views
+    # derive attendance live from the Attendance model and ignore these.
+    manual_attendance = models.BooleanField(
+        default=False,
+        help_text="If True, use the typed-in attendance_* fields instead of the Attendance model.",
+    )
     attendance = models.PositiveIntegerField(
         default=0,
         validators=[MinValueValidator(0)],
-        help_text="Legacy manual override. Live value derived from Attendance model.",
+        help_text="Manual override: days present. Only used when manual_attendance=True.",
+    )
+    attendance_absent = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Manual override: days absent. Only used when manual_attendance=True.",
+    )
+    attendance_late = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Manual override: days late. Only used when manual_attendance=True.",
     )
     attendance_total = models.PositiveIntegerField(
         default=0,
         validators=[MinValueValidator(0)],
-        help_text="Legacy manual override. Default 0 so attendance_percent is 0 % before any records exist.",
+        help_text=(
+            "Manual override: total days. Only used when manual_attendance=True; "
+            "if left 0, views derive it as present + absent + late."
+        ),
     )
 
     # Teacher-editable narrative fields
