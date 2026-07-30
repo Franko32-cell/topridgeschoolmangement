@@ -161,7 +161,8 @@ const AttendanceCalendar = ({ records }) => {
 
 const AttendanceBreakdown = ({ report }) => {
   const { attendance_present, attendance_absent, attendance_late,
-          attendance_total, attendance_percent, attendance_records } = report;
+          attendance_total, attendance_percent, attendance_records,
+          manual_attendance } = report;
 
   const bars = [
     { label: "Present", count: attendance_present, color: "#16a34a", bg: "#f0fdf4" },
@@ -171,6 +172,18 @@ const AttendanceBreakdown = ({ report }) => {
 
   return (
     <div>
+      {manual_attendance && (
+        <div style={{
+          display: "inline-block", marginBottom: "0.75rem",
+          padding: "3px 10px", borderRadius: 99,
+          background: "#fefce8", border: "1px solid #fde047",
+          color: "#a16207", fontSize: "0.68rem", fontWeight: 700,
+          textTransform: "uppercase", letterSpacing: "0.05em",
+        }}>
+          ✏️ Manually entered
+        </div>
+      )}
+
       {attendance_total > 0 ? (
         <>
           {/* Summary counts */}
@@ -209,8 +222,8 @@ const AttendanceBreakdown = ({ report }) => {
             </div>
           </div>
 
-          {/* Calendar view */}
-          {attendance_records?.length > 0 && (
+          {/* Calendar view — only meaningful for live (non-manual) attendance */}
+          {!manual_attendance && attendance_records?.length > 0 && (
             <details style={{ marginTop: "0.5rem" }}>
               <summary style={{
                 fontSize: "0.78rem", fontWeight: 600, color: "#166534",
@@ -234,6 +247,54 @@ const AttendanceBreakdown = ({ report }) => {
 
 const RemarksForm = ({ remarks, setRemark, subjectOptions, onSave, saving, saved }) => (
   <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
+
+    <Field label="Attendance">
+      <label style={{
+        display: "flex", alignItems: "center", gap: "0.5rem",
+        fontSize: "0.8rem", color: "#374151", marginBottom: 4, cursor: "pointer",
+      }}>
+        <input
+          type="checkbox"
+          checked={remarks.manual_attendance}
+          onChange={(e) => setRemark("manual_attendance", e.target.checked)}
+        />
+        Enter attendance manually
+      </label>
+
+      {remarks.manual_attendance ? (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginTop: 4 }}>
+          <input
+            type="number" min="0" placeholder="Present"
+            value={remarks.attendance_present}
+            onChange={(e) => setRemark("attendance_present", e.target.value)}
+            style={inputStyle}
+          />
+          <input
+            type="number" min="0" placeholder="Absent"
+            value={remarks.attendance_absent}
+            onChange={(e) => setRemark("attendance_absent", e.target.value)}
+            style={inputStyle}
+          />
+          <input
+            type="number" min="0" placeholder="Late"
+            value={remarks.attendance_late}
+            onChange={(e) => setRemark("attendance_late", e.target.value)}
+            style={inputStyle}
+          />
+          <input
+            type="number" min="0" placeholder="Total days (optional)"
+            value={remarks.attendance_total}
+            onChange={(e) => setRemark("attendance_total", e.target.value)}
+            style={inputStyle}
+          />
+        </div>
+      ) : (
+        <p style={{ fontSize: "0.75rem", color: "#9ca3af", margin: 0 }}>
+          Currently using daily attendance records automatically.
+        </p>
+      )}
+    </Field>
+
     <Field label="Conduct">
       <select value={remarks.conduct} onChange={(e) => setRemark("conduct", e.target.value)} style={selectStyle}>
         <option value="">— Select —</option>
@@ -335,6 +396,9 @@ const Reports = () => {
     conduct: "", attitude: "", interest: "",
     teacher_remark: "", promoted_to: "",
     vacation_date: "", resumption_date: "",
+    manual_attendance: false,
+    attendance_present: "", attendance_absent: "",
+    attendance_late: "", attendance_total: "",
   });
   const [savingRemarks, setSavingRemarks] = useState(false);
   const [remarksSaved, setRemarksSaved]   = useState(false);
@@ -363,13 +427,18 @@ const Reports = () => {
       );
       setReport(res.data);
       setRemarks({
-        conduct:         res.data.conduct         ?? "",
-        attitude:        res.data.attitude        ?? "",
-        interest:        res.data.interest        ?? "",
-        teacher_remark:  res.data.teacher_remark  ?? "",
-        promoted_to:     res.data.promoted_to     ?? "",
-        vacation_date:   res.data.vacation_date   ?? "",
-        resumption_date: res.data.resumption_date ?? "",
+        conduct:            res.data.conduct         ?? "",
+        attitude:           res.data.attitude        ?? "",
+        interest:           res.data.interest        ?? "",
+        teacher_remark:     res.data.teacher_remark  ?? "",
+        promoted_to:        res.data.promoted_to     ?? "",
+        vacation_date:      res.data.vacation_date   ?? "",
+        resumption_date:    res.data.resumption_date ?? "",
+        manual_attendance:  res.data.manual_attendance ?? false,
+        attendance_present: res.data.attendance_present ?? "",
+        attendance_absent:  res.data.attendance_absent  ?? "",
+        attendance_late:    res.data.attendance_late    ?? "",
+        attendance_total:   res.data.attendance_total   ?? "",
       });
     } catch (err) {
       setError(
@@ -387,10 +456,15 @@ const Reports = () => {
   const saveRemarks = async () => {
     setSavingRemarks(true); setRemarksSaved(false); setError("");
     try {
+      const toInt = (v) => (v === "" || v === null || v === undefined ? 0 : Number(v));
       await API.patch(`/report/student/${selectedStudent}/`, {
         term: selectedTerm, year: selectedYear, ...remarks,
-        vacation_date:   remarks.vacation_date   || null,
-        resumption_date: remarks.resumption_date || null,
+        vacation_date:      remarks.vacation_date   || null,
+        resumption_date:    remarks.resumption_date || null,
+        attendance_present: toInt(remarks.attendance_present),
+        attendance_absent:  toInt(remarks.attendance_absent),
+        attendance_late:    toInt(remarks.attendance_late),
+        attendance_total:   toInt(remarks.attendance_total),
       });
       setRemarksSaved(true);
       const res = await API.get(
