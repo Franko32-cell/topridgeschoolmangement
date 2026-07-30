@@ -101,19 +101,37 @@ class StudentReportView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # ── Report record (remarks / dates) ───────────────────────────────────
+        # ── Report record (remarks / dates / attendance) ──────────────────────
         report_obj, _ = Report.objects.get_or_create(
             student=student, term=term, year=year,
         )
 
         # ── Attendance ────────────────────────────────────────────────────────
-        try:
-            att_qs      = Attendance.objects.filter(student=student, term=term, year=year)
-            att_total   = att_qs.count()
-            att_present = att_qs.filter(status="present").count()
-        except Exception:
-            att_total   = report_obj.attendance_total
+        # manual_attendance=True  → use the typed-in counts on Report.
+        # manual_attendance=False → derive live counts from the Attendance model,
+        #                           including a per-day breakdown for the calendar view.
+        attendance_records = []
+        if report_obj.manual_attendance:
             att_present = report_obj.attendance
+            att_absent  = report_obj.attendance_absent
+            att_late    = report_obj.attendance_late
+            att_total   = report_obj.attendance_total or (att_present + att_absent + att_late)
+        else:
+            try:
+                att_qs      = Attendance.objects.filter(student=student, term=term, year=year)
+                att_present = att_qs.filter(status="present").count()
+                att_absent  = att_qs.filter(status="absent").count()
+                att_late    = att_qs.filter(status="late").count()
+                att_total   = att_qs.count()
+                attendance_records = [
+                    {"date": a.date.isoformat(), "status": a.status}
+                    for a in att_qs.order_by("date")
+                ]
+            except Exception:
+                att_present = report_obj.attendance
+                att_absent  = report_obj.attendance_absent
+                att_late    = report_obj.attendance_late
+                att_total   = report_obj.attendance_total
 
         att_percent = round((att_present / att_total) * 100, 1) if att_total else 0
 
@@ -218,9 +236,13 @@ class StudentReportView(APIView):
             "number_on_roll":     number_on_roll,
 
             # Attendance
-            "attendance":         att_present,
+            "manual_attendance":  report_obj.manual_attendance,
+            "attendance_present": att_present,
+            "attendance_absent":  att_absent,
+            "attendance_late":    att_late,
             "attendance_total":   att_total,
             "attendance_percent": att_percent,
+            "attendance_records": attendance_records,
 
             # Remarks
             "conduct":         report_obj.conduct,
@@ -250,17 +272,35 @@ class StudentReportView(APIView):
             student=student, term=term, year=year,
         )
 
-        fields = [
+        text_fields = [
             "conduct", "attitude", "interest",
             "teacher_remark", "promoted_to",
             "vacation_date", "resumption_date",
         ]
-        for field in fields:
+        for field in text_fields:
             if field in request.data:
                 val = request.data[field]
                 if field in ("vacation_date", "resumption_date") and val == "":
                     val = None
                 setattr(report_obj, field, val)
+
+        # ── Manual attendance toggle + counts ─────────────────────────────────
+        if "manual_attendance" in request.data:
+            report_obj.manual_attendance = bool(request.data["manual_attendance"])
+
+        int_fields = {
+            "attendance_present": "attendance",
+            "attendance_absent":  "attendance_absent",
+            "attendance_late":    "attendance_late",
+            "attendance_total":   "attendance_total",
+        }
+        for incoming, model_field in int_fields.items():
+            if incoming in request.data:
+                val = request.data[incoming]
+                try:
+                    setattr(report_obj, model_field, int(val) if val not in (None, "") else 0)
+                except (TypeError, ValueError):
+                    setattr(report_obj, model_field, 0)
 
         report_obj.save()
         return Response({"detail": "Remarks saved."})
