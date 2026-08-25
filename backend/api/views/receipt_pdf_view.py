@@ -142,8 +142,8 @@ class PaymentReceiptPDFView(APIView):
         logo_cell = logo if logo else para("", 9)
 
         school_block = [
-            para("LEADING STARS ACADEMY", 12, bold=True, color=BLUE, align=TA_CENTER),
-            para("WHERE LEADERS ARE BORN",  7, color=LGRAY, align=TA_CENTER),
+            para("TOP RIDGE SCHOOL", 12, bold=True, color=BLUE, align=TA_CENTER),
+            para("CENTRE OF DISTINCTION",  7, color=LGRAY, align=TA_CENTER),
             Spacer(1, 1 * mm),
             para("PAYMENT RECEIPT",        10, bold=True, color=BLACK, align=TA_CENTER),
         ]
@@ -317,7 +317,7 @@ class PaymentReceiptPDFView(APIView):
         elements.append(HRFlowable(width="100%", thickness=0.4, color=colors.HexColor("#e5e7eb")))
         elements.append(Spacer(1, 2 * mm))
         elements.append(para("This is an official receipt. Please retain for your records.", 7, color=LGRAY, align=TA_CENTER))
-        elements.append(para("Thank you for your payment. — Leading Stars Academy", 7, color=LGRAY, align=TA_CENTER))
+        elements.append(para("Thank you for your payment. — Top Ridge School", 7, color=LGRAY, align=TA_CENTER))
 
         pdf.build(elements)
         pdf_data = buffer.getvalue()
