@@ -245,7 +245,7 @@ class StudentFeeBillPDFView(APIView):
             ])
             rows.append([
                 para("Amount Paid", 8, bold=True, color=GREEN),
-                para(f"{float(fee.amount_paid):,.2f}", 8, bold=True, color=GREEN, align=TA_RIGHT),
+                para(f"{float(fee.paid):,.2f}", 8, bold=True, color=GREEN, align=TA_RIGHT),
             ])
             rows.append([
                 para("Balance", 8, bold=True, color=bal_color),
@@ -270,7 +270,7 @@ class StudentFeeBillPDFView(APIView):
             elements.append(Spacer(1, 4 * mm))
 
             grand_total   += float(fee.total_amount)
-            grand_paid    += float(fee.amount_paid)
+            grand_paid    += float(fee.paid)
             grand_balance += balance
 
         # ── Grand summary ─────────────────────────────────────────────────
@@ -396,7 +396,7 @@ class ClassFeeBillPDFView(APIView):
                 fee_qs = fee_qs.filter(term=term)
 
             total   = sum(float(f.total_amount) for f in fee_qs)
-            paid    = sum(float(f.amount_paid)  for f in fee_qs)
+            paid    = sum(float(f.paid)  for f in fee_qs)
             balance = total - paid
 
             grand_total   += total
