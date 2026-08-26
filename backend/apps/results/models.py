@@ -54,6 +54,16 @@ class Result(models.Model):
         on_delete=models.CASCADE,
         related_name="results",
     )
+    school_class = models.ForeignKey(
+        "classes.SchoolClass",
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name="results",
+        help_text=(
+            "Class the student was in when this result was recorded. "
+            "Snapshotted once on creation; never changed by later promotions."
+        ),
+    )
 
     term = models.CharField(max_length=10, choices=Term.choices)
     year = models.PositiveIntegerField(
@@ -108,6 +118,8 @@ class Result(models.Model):
         # (shell, management commands, tests).  Must run before score is set.
         self.full_clean()
         self.score = round(self.ca + self.reopen + self.exams, 2)
+        if self._state.adding and self.school_class_id is None:
+            self.school_class = self.student.school_class
         super().save(*args, **kwargs)
 
 

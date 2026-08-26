@@ -136,14 +136,15 @@ class StudentReportView(APIView):
         att_percent = round((att_present / att_total) * 100, 1) if att_total else 0
 
         # ── Class + level ─────────────────────────────────────────────────────
-        school_class = student.school_class
+        first_result = results.first()
+        school_class = (first_result.school_class if first_result else None) or student.school_class
         level        = class_level(school_class)
         grade_fn     = get_grade_b79 if level == "basic_7_9" else get_grade_b16
 
         # ── Number on roll ────────────────────────────────────────────────────
         number_on_roll = (
             Result.objects
-            .filter(term=term, year=year, student__school_class=school_class)
+            .filter(term=term, year=year, school_class=school_class)
             .values("student")
             .distinct()
             .count()
@@ -176,7 +177,7 @@ class StudentReportView(APIView):
 
         peer_scores = (
             Result.objects
-            .filter(term=term, year=year, student__school_class=school_class)
+            .filter(term=term, year=year, school_class=school_class)
             .values("student")
             .annotate(total=Sum("score"))
             .order_by("-total")
