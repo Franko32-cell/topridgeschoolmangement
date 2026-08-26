@@ -10,6 +10,17 @@ from api.serializers.student_serializer import StudentSerializer
 
 DEFAULT_STUDENT_PASSWORD = "student123"
 
+PROMOTION_CHAIN = [
+    ("Basic 8", "Basic 9"),
+    ("Basic 7", "Basic 8"),
+    ("Basic 6", "Basic 7"),
+    ("Basic 5", "Basic 6"),
+    ("Basic 4", "Basic 5"),
+    ("Basic 3", "Basic 4"),
+    ("Basic 2", "Basic 3"),
+    ("Basic 1", "Basic 2"),
+]
+
 
 class IsAdminOrTeacher(IsAuthenticated):
     """Only admins or teachers may reset a student's password."""
@@ -49,8 +60,8 @@ class StudentViewSet(ModelViewSet):
         return context
 
     def get_permissions(self):
-        # Only admins/teachers can trigger a password reset.
-        if self.action == "reset_password":
+        # Only admins/teachers can trigger a password reset or bulk promotion.
+        if self.action in ("reset_password", "bulk_promote"):
             return [IsAdminOrTeacher()]
         return super().get_permissions()
 
@@ -80,3 +91,60 @@ class StudentViewSet(ModelViewSet):
             },
             status=status.HTTP_200_OK,
         )
+
+    @action(detail=False, methods=["post"], url_path="bulk-promote")
+    def bulk_promote(self, request):
+        """
+        Promotes every student up one class level, following the fixed
+        Basic 1 -> 2 -> ... -> 8 -> 9 chain. Basic 1 ends up empty after
+        this runs. Historical Result/Report rows are untouched -- each
+        Result already carries its own school_class snapshot from the
+        term it was recorded in, so past reports remain accurate
+        regardless of a student's current class.
+
+        This is atomic: every student's current class is captured first,
+        then all reassignments are applied together, so processing order
+        cannot cause a student to be promoted twice in one run.
+        """
+        from django.db import transaction
+        from apps.classes.models import SchoolClass
+
+        classes_by_name = {c.name: c for c in SchoolClass.objects.all()}
+
+        missing = [
+            name for pair in PROMOTION_CHAIN for name in pair
+            if name not in classes_by_name
+        ]
+        if missing:
+            return Response(
+                {"error": f"Missing expected class(es): {', '.join(sorted(set(missing)))}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from_classes = [classes_by_name[from_name] for from_name, _ in PROMOTION_CHAIN]
+        students_by_from_class = {
+            sc.id: list(Student.objects.filter(school_class=sc))
+            for sc in from_classes
+        }
+
+        summary = []
+        with transaction.atomic():
+            for from_name, to_name in PROMOTION_CHAIN:
+                from_class = classes_by_name[from_name]
+                to_class   = classes_by_name[to_name]
+                students   = students_by_from_class[from_class.id]
+
+                Student.objects.filter(
+                    id__in=[s.id for s in students]
+                ).update(school_class=to_class)
+
+                summary.append({
+                    "from": from_name,
+                    "to":   to_name,
+                    "count": len(students),
+                })
+
+        return Response({
+            "detail": "Promotion complete.",
+            "summary": summary,
+        }, status=status.HTTP_200_OK)
