@@ -474,6 +474,200 @@ const EditModal = ({ student, classes = [], onClose, onSaved, setError }) => {
 // Main component
 // ─────────────────────────────────────────────
 
+const PROMOTION_CHAIN = [
+  ["Basic 8", "Basic 9"],
+  ["Basic 7", "Basic 8"],
+  ["Basic 6", "Basic 7"],
+  ["Basic 5", "Basic 6"],
+  ["Basic 4", "Basic 5"],
+  ["Basic 3", "Basic 4"],
+  ["Basic 2", "Basic 3"],
+  ["Basic 1", "Basic 2"],
+];
+
+const PromotionModal = ({ classes, students, onClose, onPromoted }) => {
+  const [step, setStep] = useState("preview");
+  const [promoting, setPromoting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+
+  const countForClass = (name) => {
+    const cls = classes.find((c) => c.name === name);
+    if (!cls) return 0;
+    return students.filter((s) => String(s.school_class) === String(cls.id)).length;
+  };
+
+  const missingClasses = PROMOTION_CHAIN
+    .flat()
+    .filter((name) => !classes.some((c) => c.name === name));
+  const uniqueMissing = [...new Set(missingClasses)];
+
+  const handlePromote = async () => {
+    setPromoting(true);
+    setErrorMsg("");
+    try {
+      const res = await API.post("/students/bulk-promote/");
+      setResult(res.data);
+      setStep("done");
+    } catch (err) {
+      const detail = err.response?.data?.error || "Failed to promote students. Please try again.";
+      setErrorMsg(detail);
+      setStep("error");
+    } finally {
+      setPromoting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+      <div
+        className="relative z-50 bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center">
+          <div>
+            <h3 className="font-bold text-gray-800">Promote Students</h3>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Basic 1 through 9, all classes shift up at once
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors text-sm"
+          >
+            X
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          {uniqueMissing.length > 0 && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">
+              Missing expected class(es): {uniqueMissing.join(", ")}. Promotion cannot run until these classes exist.
+            </div>
+          )}
+
+          {step === "preview" && uniqueMissing.length === 0 && (
+            <>
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">
+                This moves every student up one class level in a single, irreversible action.
+                Basic 1 will end up empty. Past results and reports are not affected.
+              </div>
+
+              <div className="rounded-xl border border-gray-100 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
+                      <th className="px-3 py-2 text-left font-medium">From</th>
+                      <th className="px-3 py-2 text-left font-medium">To</th>
+                      <th className="px-3 py-2 text-right font-medium">Students</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {PROMOTION_CHAIN.map(([from, to]) => (
+                      <tr key={from}>
+                        <td className="px-3 py-2 text-gray-700">{from}</td>
+                        <td className="px-3 py-2 text-gray-700">{to}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-gray-800">
+                          {countForClass(from)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <label className="flex items-start gap-2 text-sm text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                  className="mt-0.5"
+                />
+                I understand this cannot be undone and want to promote all students now.
+              </label>
+
+              <div className="flex gap-3 pt-2 border-t border-gray-100">
+                <button
+                  disabled={!confirmed || promoting}
+                  onClick={handlePromote}
+                  className="flex-1 bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl text-sm font-medium disabled:opacity-50 transition-colors shadow-sm"
+                >
+                  {promoting ? "Promoting..." : "Promote All Students"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === "error" && (
+            <>
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">
+                {errorMsg}
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setStep("preview")}
+                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium transition-colors"
+                >
+                  Back
+                </button>
+                <button
+                  onClick={onClose}
+                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === "done" && result && (
+            <>
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl p-3 text-sm">
+                {result.detail || "Promotion complete."}
+              </div>
+              <div className="rounded-xl border border-gray-100 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
+                      <th className="px-3 py-2 text-left font-medium">From</th>
+                      <th className="px-3 py-2 text-left font-medium">To</th>
+                      <th className="px-3 py-2 text-right font-medium">Moved</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {(result.summary || []).map((row) => (
+                      <tr key={row.from}>
+                        <td className="px-3 py-2 text-gray-700">{row.from}</td>
+                        <td className="px-3 py-2 text-gray-700">{row.to}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-gray-800">{row.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                onClick={onPromoted}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-medium transition-colors shadow-sm"
+              >
+                Done
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Students = () => {
   const [students, setStudents]               = useState([]);
   const [classes, setClasses]                 = useState([]);
@@ -485,6 +679,7 @@ const Students = () => {
   const [loading, setLoading]                 = useState(true);
   const [error, setError]                     = useState("");
   const [success, setSuccess]                 = useState("");
+  const [showPromote, setShowPromote]         = useState(false);
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -570,6 +765,12 @@ const Students = () => {
           <h2 className="text-2xl font-bold text-gray-800">Student Management</h2>
           <p className="text-sm text-gray-400 mt-0.5">View and manage enrolled students</p>
         </div>
+        <button
+          onClick={() => setShowPromote(true)}
+          className="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors shadow-sm"
+        >
+          Promote Students
+        </button>
       </div>
 
       <Toast message={error}   type="error"   onDismiss={() => setError("")}   />
@@ -707,6 +908,19 @@ const Students = () => {
           onClose={() => setEditingStudent(null)}
           onSaved={handleSaved}
           setError={setError}
+        />
+      )}
+      {showPromote && (
+        <PromotionModal
+          classes={classes}
+          students={students}
+          onClose={() => setShowPromote(false)}
+          onPromoted={async () => {
+            setShowPromote(false);
+            await loadStudents();
+            await loadClasses();
+            setSuccess("Promotion complete.");
+          }}
         />
       )}
     </div>
