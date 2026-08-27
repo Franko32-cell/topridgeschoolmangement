@@ -240,7 +240,12 @@ class StudentReportPDFView(APIView):
             student=student, term=term, year=year,
         )
 
-        school_class  = student.school_class
+        # Use the class the student was actually in during this term/year
+        # (snapshotted on each Result), not their current class -- so old
+        # report PDFs stay accurate even after later promotions. Falls back
+        # to the student's current class only for legacy rows with no snapshot.
+        first_result  = results.first()
+        school_class  = (first_result.school_class if first_result else None) or student.school_class
         level         = class_level(school_class)
         grade_fn      = get_grade_b79 if level == "basic_7_9" else get_grade_b16
         show_position = level == "basic_7_9"
@@ -266,7 +271,7 @@ class StudentReportPDFView(APIView):
         # ── Number on roll ────────────────────────────────────────────────────
         number_on_roll = (
             Result.objects
-            .filter(term=term, year=year, student__school_class=school_class)
+            .filter(term=term, year=year, school_class=school_class)
             .values("student").distinct().count()
         )
 
@@ -296,7 +301,7 @@ class StudentReportPDFView(APIView):
             from django.db.models import Sum as DSum
             peer_scores = (
                 Result.objects
-                .filter(term=term, year=year, student__school_class=school_class)
+                .filter(term=term, year=year, school_class=school_class)
                 .values("student")
                 .annotate(total=DSum("score"))
                 .order_by("-total")
