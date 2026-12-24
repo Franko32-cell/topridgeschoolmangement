@@ -12,6 +12,7 @@ import Students       from "./pages/Students";
 import Teachers       from "./pages/Teachers";
 import Classes        from "./pages/Classes";
 import Results        from "./pages/Results";
+import MockResults   from "./pages/MockResults";
 import Attendance     from "./pages/Attendance";
 import Announcements  from "./pages/Announcements";
 import Fees           from "./pages/Fees";
@@ -79,6 +80,7 @@ function App() {
           <Route path="classes"         element={<Classes />}        />
           <Route path="admissions"      element={<Admissions />}     />
           <Route path="results"         element={<Results />}        />
+          <Route path="mock-results"   element={<MockResults />}    />
           <Route path="attendance"      element={<Attendance />}     />
           <Route path="subjects"        element={<Subjects />}       />
           <Route path="announcements"   element={<Announcements />}  />

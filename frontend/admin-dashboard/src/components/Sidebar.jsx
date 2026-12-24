@@ -48,6 +48,7 @@ const NAV_SECTIONS = [
       { name: "Classes",    path: "/admin/classes",    icon: FaSchool        },
       { name: "Subjects",   path: "/admin/subjects",   icon: FaBook          },
       { name: "Results",    path: "/admin/results",    icon: FaClipboardList },
+      { name: "Mock Results", path: "/admin/mock-results", icon: FaClipboardList },
       { name: "Attendance", path: "/admin/attendance", icon: FaCalendarCheck },
       { name: "Reports",    path: "/admin/reports",    icon: FaChartBar      },
     ],

@@ -21,6 +21,7 @@ from api.views.announcement_view import AnnouncementViewSet
 from api.views.admission_view    import AdmissionViewSet
 from api.views.fee_view          import FeeViewSet
 from api.views.result_view       import ResultViewSet
+from api.views.mock_view         import MockResultViewSet
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 from api.views.dashboard_view    import DashboardView
@@ -57,6 +58,7 @@ router.register(r"announcements",  AnnouncementViewSet,  basename="announcement"
 router.register(r"admissions",     AdmissionViewSet,     basename="admission")
 router.register(r"fees",           FeeViewSet,           basename="fee")
 router.register(r"results",        ResultViewSet,        basename="result")
+router.register(r"mock-results",   MockResultViewSet,    basename="mock-result")
 router.register(r"admin-approvals", AdminApprovalViewSet, basename="admin-approvals")
 
 urlpatterns = [
