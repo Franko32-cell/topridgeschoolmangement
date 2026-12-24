@@ -40,6 +40,35 @@ const MOCKS = [1, 2, 3, 4, 5, 6].map((n) => ({
 const CURRENT_YEAR = 2026;
 const YEAR_OPTIONS = Array.from({ length: 6 }, (_, i) => CURRENT_YEAR - i);
 
+const SCHOOL_DETAILS = {
+  name: "Top Ridge School",
+  motto: "Excellence · Character · Purpose",
+  address: "North Kwashieman, Accra, Ghana",
+  phone: "+233 271 591 079",
+  email: "topridgeschool@yahoo.com",
+  website: "https://topridgeschool.edu.gh",
+  logo: "/assets/logo1.jpg",
+};
+
+const loadSchoolLogoDataUrl = async () => {
+  const response = await fetch(SCHOOL_DETAILS.logo);
+  if (!response.ok) throw new Error("School logo could not be loaded.");
+  const logo = await response.blob();
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error("School logo could not be read."));
+        return;
+      }
+      resolve(reader.result);
+    };
+    reader.onerror = () => reject(reader.error || new Error("School logo could not be read."));
+    reader.readAsDataURL(logo);
+  });
+};
+
 // ---------------------------------------------------------------------------
 // BECE subjects
 // ---------------------------------------------------------------------------
@@ -359,28 +388,41 @@ const MockResults = () => {
   const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.name || "";
   const selectedMockLabel = MOCKS.find((m) => m.value === selectedMock)?.label || "";
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     if (!students.length) return;
     setExportingPdf(true);
     try {
+      const logo = await loadSchoolLogoDataUrl();
       const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
       const pageWidth = doc.internal.pageSize.getWidth();
 
+      doc.addImage(logo, "JPEG", 32, 14, 48, 48);
       doc.setFontSize(10);
       doc.setFont(undefined, "bold");
       doc.setTextColor(12, 35, 64);
-      doc.text("TOP RIDGE SCHOOL", pageWidth / 2, 30, { align: "center" });
-      doc.setFontSize(14);
-      doc.text("BECE Mock Results", pageWidth / 2, 48, { align: "center" });
-      doc.setFontSize(9);
+      doc.text(SCHOOL_DETAILS.name.toUpperCase(), 92, 26);
       doc.setFont(undefined, "normal");
       doc.setTextColor(71, 85, 105);
+      doc.setFontSize(7.5);
+      doc.text(SCHOOL_DETAILS.motto, 92, 38);
+      doc.text(`${SCHOOL_DETAILS.address}  |  ${SCHOOL_DETAILS.phone}`, 92, 49);
+      doc.text(`${SCHOOL_DETAILS.email}  |  ${SCHOOL_DETAILS.website}`, 92, 60);
+      doc.setFont(undefined, "bold");
+      doc.setTextColor(12, 35, 64);
+      doc.setFontSize(13);
+      doc.text("BECE Mock Results", pageWidth - 32, 28, { align: "right" });
+      doc.setFont(undefined, "normal");
+      doc.setTextColor(71, 85, 105);
+      doc.setFontSize(9);
       doc.text(
         `${selectedClassName || "—"}  |  ${selectedMockLabel}  |  ${selectedYear}`,
-        pageWidth / 2,
-        64,
-        { align: "center" }
+        pageWidth - 32,
+        46,
+        { align: "right" }
       );
+      doc.setDrawColor(184, 146, 42);
+      doc.setLineWidth(1.5);
+      doc.line(32, 70, pageWidth - 32, 70);
 
       const head = [["Student", ...subjects.map((s) => s.code), "Best-6 Total", "Aggregate"]];
       const body = students.map((student) => {
@@ -401,7 +443,7 @@ const MockResults = () => {
       });
 
       autoTable(doc, {
-        startY: 76,
+        startY: 82,
         head,
         body,
         theme: "grid",
@@ -418,8 +460,97 @@ const MockResults = () => {
 
       const fileSafeClass = (selectedClassName || "class").replace(/\s+/g, "_");
       doc.save(`top_ridge_mock_results_${fileSafeClass}_${selectedMock}_${selectedYear}.pdf`);
+    } catch (error) {
+      console.error("Could not create mock results PDF:", error);
+      setMessage({ type: "error", text: "Couldn't create the class PDF. Try again." });
     } finally {
       setExportingPdf(false);
+    }
+  };
+
+  const downloadStudentPdf = async (student) => {
+    try {
+      const logo = await loadSchoolLogoDataUrl();
+      const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const subjMap = scores[student.id] || {};
+      const { rawTotal, aggregate, count } = computeAggregate(subjMap);
+
+      doc.addImage(logo, "JPEG", 40, 16, 48, 48);
+      doc.setTextColor(12, 35, 64);
+      doc.setFont(undefined, "bold");
+      doc.setFontSize(10);
+      doc.text(SCHOOL_DETAILS.name.toUpperCase(), 98, 25);
+      doc.setFont(undefined, "normal");
+      doc.setTextColor(71, 85, 105);
+      doc.setFontSize(7.5);
+      doc.text(SCHOOL_DETAILS.motto, 98, 37);
+      doc.text(`${SCHOOL_DETAILS.address}  |  ${SCHOOL_DETAILS.phone}`, 98, 49);
+      doc.text(`${SCHOOL_DETAILS.email}  |  ${SCHOOL_DETAILS.website}`, 98, 61);
+
+      doc.setDrawColor(184, 146, 42);
+      doc.setLineWidth(1.5);
+      doc.line(40, 78, pageWidth - 40, 78);
+
+      doc.setTextColor(12, 35, 64);
+      doc.setFont(undefined, "bold");
+      doc.setFontSize(14);
+      doc.text("BECE Mock Results", 40, 101);
+      doc.setFont(undefined, "normal");
+      doc.setTextColor(51, 65, 85);
+      doc.setFontSize(10);
+      doc.text(`Student: ${getStudentName(student)}`, 40, 123);
+      doc.text(`Admission No.: ${student.admission_number || "—"}`, 40, 140);
+      doc.text(`Class: ${selectedClassName || "—"}`, 40, 157);
+      doc.text(`${selectedMockLabel}  |  ${selectedYear}`, pageWidth - 40, 157, {
+        align: "right",
+      });
+
+      autoTable(doc, {
+        startY: 175,
+        head: [["Subject", "Score / 100", "Grade", "Remark"]],
+        body: subjects.map((subj) => {
+          const cell = subjMap[subj.id];
+          const grade = gradeFor(cell?.score);
+          return [
+            subj.name,
+            cell?.score === "" || cell?.score == null ? "—" : String(cell.score),
+            grade?.grade || "—",
+            grade?.remark || "—",
+          ];
+        }),
+        theme: "grid",
+        styles: { fontSize: 9, cellPadding: 7, textColor: [51, 65, 85] },
+        headStyles: { fillColor: [12, 35, 64], textColor: 255 },
+        columnStyles: {
+          1: { halign: "center" },
+          2: { halign: "center", fontStyle: "bold" },
+        },
+      });
+
+      const summaryY = (doc.lastAutoTable?.finalY || 143) + 24;
+      doc.setFillColor(251, 240, 204);
+      doc.roundedRect(40, summaryY, pageWidth - 80, 56, 8, 8, "F");
+      doc.setFont(undefined, "bold");
+      doc.setTextColor(12, 35, 64);
+      doc.text(`Best-6 Total: ${count ? rawTotal : "—"}`, 56, summaryY + 23);
+      doc.text(`Aggregate: ${count ? aggregate : "—"}`, 56, summaryY + 43);
+      doc.setFont(undefined, "normal");
+      doc.setFontSize(8);
+      doc.text(`${count} of 6 subjects included`, pageWidth - 56, summaryY + 34, {
+        align: "right",
+      });
+
+      const fileSafeName = getStudentName(student)
+        .replace(/[^a-z0-9]+/gi, "_")
+        .replace(/^_+|_+$/g, "") || "student";
+      doc.save(`top_ridge_mock_${fileSafeName}_${selectedMock}_${selectedYear}.pdf`);
+    } catch (error) {
+      console.error("Could not create individual mock results PDF:", error);
+      setMessage({
+        type: "error",
+        text: `Couldn't create the PDF for ${getStudentName(student)}.`,
+      });
     }
   };
 
@@ -427,11 +558,40 @@ const MockResults = () => {
     <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="border-b-2 border-amber-400 pb-4">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
-            Top Ridge School · Assessment Centre
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">BECE Mock Results</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <div className="flex flex-col gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-white via-white to-amber-50 p-4 shadow-sm sm:flex-row sm:items-center">
+            <div className="flex items-center gap-4">
+              <img
+                src={SCHOOL_DETAILS.logo}
+                alt={`${SCHOOL_DETAILS.name} logo`}
+                className="h-16 w-16 rounded-xl border border-slate-100 bg-white object-contain p-1 shadow-sm"
+              />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">
+                  {SCHOOL_DETAILS.name}
+                </p>
+                <h1 className="mt-1 text-2xl font-bold text-slate-900">BECE Mock Results</h1>
+                <p className="mt-0.5 text-xs text-slate-500">{SCHOOL_DETAILS.motto}</p>
+              </div>
+            </div>
+            <div className="grid gap-1.5 text-xs text-slate-600 sm:ml-auto sm:text-right">
+              <p>{SCHOOL_DETAILS.address}</p>
+              <a className="hover:text-amber-700" href={`tel:${SCHOOL_DETAILS.phone.replace(/\s/g, "")}`}>
+                {SCHOOL_DETAILS.phone}
+              </a>
+              <a className="hover:text-amber-700" href={`mailto:${SCHOOL_DETAILS.email}`}>
+                {SCHOOL_DETAILS.email}
+              </a>
+              <a
+                className="font-semibold text-slate-700 hover:text-amber-700"
+                href={SCHOOL_DETAILS.website}
+                target="_blank"
+                rel="noreferrer"
+              >
+                topridgeschool.edu.gh
+              </a>
+            </div>
+          </div>
+          <p className="mt-3 text-sm text-slate-500">
             Record Basic 9 mock examination scores and review each student’s best-six aggregate.
           </p>
         </div>
@@ -596,7 +756,18 @@ const MockResults = () => {
                       className={`${i % 2 === 0 ? "bg-white" : "bg-slate-50/40"} hover:bg-blue-50/30 transition-colors`}
                     >
                       <td className="px-3 py-2 font-medium text-slate-700 sticky left-0 bg-inherit whitespace-nowrap">
-                        {getStudentName(student)}
+                        <div className="flex items-center gap-2">
+                          <span>{getStudentName(student)}</span>
+                          <button
+                            type="button"
+                            onClick={() => downloadStudentPdf(student)}
+                            title="Download individual PDF"
+                            aria-label={`Download ${getStudentName(student)} mock results PDF`}
+                            className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          >
+                            PDF
+                          </button>
+                        </div>
                       </td>
                       {subjects.map((subj) => {
                         const cell = subjMap[subj.id] || {};
