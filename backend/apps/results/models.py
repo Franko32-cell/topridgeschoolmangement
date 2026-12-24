@@ -124,6 +124,56 @@ class Result(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# Mock result
+# ---------------------------------------------------------------------------
+
+class MockResult(models.Model):
+    """One raw score per student, subject, mock, and year."""
+
+    MOCK_CHOICES = [(f"mock{n}", f"Mock {n}") for n in range(1, 7)]
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name="mock_results",
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name="mock_results",
+    )
+    school_class = models.ForeignKey(
+        "classes.SchoolClass",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mock_results",
+    )
+    mock = models.CharField(max_length=10, choices=MOCK_CHOICES)
+    year = models.PositiveIntegerField(
+        default=2025,
+        validators=[MinValueValidator(2000), MaxValueValidator(2100)],
+    )
+    score = models.FloatField(
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ["student", "subject", "mock", "year"]
+        ordering = ["-year", "mock", "subject__name"]
+
+    def save(self, *args, **kwargs) -> None:
+        self.full_clean()
+        if self._state.adding and self.school_class_id is None:
+            self.school_class = self.student.school_class
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.student} – {self.subject} – {self.mock} {self.year} – {self.score}"
+
+
+# ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
 
